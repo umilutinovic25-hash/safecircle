@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafeCircle — Praćenje</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root { --teal:#0F6E56; --teal-d:#04342C; --bg:#E1F5EE; }
+    * { box-sizing: border-box; margin: 0; }
+    body { font-family: system-ui, sans-serif; background: var(--bg); color: #04342C; }
+    .bar { background: var(--teal-d); color: #9FE1CB; padding: 14px 18px; display: flex; align-items: center; gap: 10px; }
+    .bar b { color: #fff; font-weight: 500; font-size: 17px; }
+    .status { padding: 12px 18px; background: #fff; border-bottom: 1px solid #cde; font-size: 14px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--teal); display: inline-block; margin-right: 6px; }
+    #map { height: 60vh; width: 100%; }
+    .info { padding: 14px 18px; font-size: 13px; color: #0F6E56; line-height: 1.6; }
+    .checkin { background: #EAF3DE; color: #27500A; padding: 10px 18px; font-size: 14px; }
+    .ended { background: #F1EFE8; color: #5F5E5A; }
+  </style>
+</head>
+<body>
+  <div class="bar"><b>SafeCircle</b> <span>· praćenje uživo</span></div>
+  <div class="status" id="status"><span class="dot"></span> Povezivanje...</div>
+  <div id="map"></div>
+  <div class="checkin" id="checkin" style="display:none"></div>
+  <div class="info">
+    Pratiš lokaciju osobe koja je aktivirala SafeDate zaštitu. Mapa se osvežava
+    automatski. Ako primiš SOS poruku ili lokacija stane na duže vreme, pozovi
+    osobu — a ako ne odgovara, kontaktiraj pomoć.
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // Pull session id + token from the URL path: /track/{token}
+    // The page is served with the token; we resolve the session via the API.
+    const token = window.location.pathname.split("/").pop();
+    const statusEl = document.getElementById("status");
+    const checkinEl = document.getElementById("checkin");
+
+    let map, marker;
+
+    function initMap(lat, lng) {
+      map = L.map("map").setView([lat, lng], 15);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap", maxZoom: 19,
+      }).addTo(map);
+      marker = L.marker([lat, lng]).addTo(map);
+    }
+
+    async function poll() {
+      try {
+        const r = await fetch(`/api/track-by-token/${token}`);
+        if (!r.ok) throw new Error("not found");
+        const d = await r.json();
+
+        if (d.status !== "active") {
+          statusEl.className = "status ended";
+          statusEl.textContent = "Sesija je završena.";
+          return;
+        }
+
+        if (d.latest) {
+          const { lat, lng } = d.latest;
+          if (!map) initMap(lat, lng);
+          else { marker.setLatLng([lat, lng]); map.panTo([lat, lng]); }
+          const t = new Date(d.latest.at).toLocaleTimeString("sr-RS");
+          statusEl.innerHTML = `<span class="dot"></span> Aktivno · poslednja lokacija ${t}`;
+        } else {
+          statusEl.innerHTML = `<span class="dot"></span> Aktivno · čeka se prva lokacija`;
+        }
+
+        if (d.last_checkin_at) {
+          const ct = new Date(d.last_checkin_at).toLocaleTimeString("sr-RS");
+          checkinEl.style.display = "block";
+          checkinEl.textContent = `✓ Javila se da je sve u redu u ${ct}`;
+        }
+      } catch (e) {
+        statusEl.textContent = "Sesija nije pronađena ili je istekla.";
+      }
+    }
+
+    poll();
+    setInterval(poll, 15000);  // refresh every 15s
+  </script>
+</body>
+</html>

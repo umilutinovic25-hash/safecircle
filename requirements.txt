@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pydantic[email]
+python-jose
+python-multipart
+bcrypt
+requests
+# Optional — only needed for live SMS:
+# twilio
